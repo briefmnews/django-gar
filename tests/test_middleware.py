@@ -66,7 +66,7 @@ class TestGARMiddleware:
         """
         # GIVEN
         cas_ticket = "this-is-a-ticket"
-        query_params = "?ticket={}".format(cas_ticket)
+        query_params = "?{}=gar&ticket={}".format(GAR_QUERY_STRING_TRIGGER, cas_ticket)
         request = request_builder.get(path=query_params)
         request.session["is_gar"] = True
         cas_middleware = GARMiddleware(request_builder.get)
@@ -87,7 +87,9 @@ class TestGARMiddleware:
         # GIVEN
         cas_ticket = "this-is-a-ticket"
         grain_url = "https://www.dummy.com"
-        query_params = "?ticket={}&grain={}".format(cas_ticket, grain_url)
+        query_params = "?{}=gar&ticket={}&grain={}".format(
+            GAR_QUERY_STRING_TRIGGER, cas_ticket, grain_url
+        )
         request = request_builder.get(path=query_params)
         request.session["is_gar"] = True
         cas_middleware = GARMiddleware(request_builder.get)
@@ -108,7 +110,7 @@ class TestGARMiddleware:
         """
         # GIVEN
         cas_ticket = "this-is-a-ticket"
-        query_params = "/?ticket={}".format(cas_ticket)
+        query_params = "/?{}=gar&ticket={}".format(GAR_QUERY_STRING_TRIGGER, cas_ticket)
         request = request_builder.get(query_params)
         request.session["is_gar"] = True
         cas_middleware = GARMiddleware(request_builder.get)
@@ -120,6 +122,25 @@ class TestGARMiddleware:
         assert response.status_code == 302
         assert mock_validate_invalid_ticket.call_count == 1
         assert response.url == settings.GAR_INACTIVE_USER_REDIRECT
+
+    def test_ignores_ticket_from_another_cas_with_stale_gar_flag(
+        self, mock_validate_valid_ticket, request_builder
+    ):
+        """
+        A ticket issued by another CAS (e-sidoc...) must not be validated
+        against GAR, even if a previous GAR attempt left "is_gar" in session
+        """
+        # GIVEN
+        request = request_builder.get("/?esidoc_sso_id=0123456A&ticket=ST-esidoc")
+        request.session["is_gar"] = True
+        cas_middleware = GARMiddleware(lambda request: "next-middleware-response")
+
+        # WHEN
+        response = cas_middleware(request)
+
+        # THEN
+        assert mock_validate_valid_ticket.call_count == 0
+        assert response == "next-middleware-response"
 
     def test_validate_ticket(self, mock_verification_response, request_builder):
         # GIVEN
