@@ -29,8 +29,11 @@ class GARMiddleware:
     def __call__(self, request):
         uai_number = request.GET.get(GAR_QUERY_STRING_TRIGGER, "")
         cas_ticket = request.GET.get("ticket", "")
+        is_gar_request = uai_number.upper() == "GAR"
 
-        if cas_ticket and request.session.get("is_gar"):
+        # Only handle tickets coming back from GAR: a stale "is_gar" flag must not
+        # make us validate a ticket issued by another CAS (e-sidoc, ENT...)
+        if cas_ticket and is_gar_request and request.session.get("is_gar"):
             del request.session["is_gar"]
             uai_numbers = self.validate_ticket(request, cas_ticket)
 
@@ -54,7 +57,7 @@ class GARMiddleware:
             else:
                 return HttpResponseRedirect(GAR_INACTIVE_USER_REDIRECT)
 
-        elif uai_number and uai_number.upper() == "GAR":
+        elif is_gar_request:
             url = self.get_cas_login_url(request)
             request.session["is_gar"] = True
             return HttpResponseRedirect(url)
